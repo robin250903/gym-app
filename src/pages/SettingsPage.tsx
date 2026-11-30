@@ -6,6 +6,7 @@ import { useDays, useExercises, useRestDayNotes, useSessions } from '../db/hooks
 import { saveDay, saveExercise, setRestDayNotes } from '../db/repo';
 import type { WorkoutDay } from '../db/types';
 import { uid, WEEKDAYS_LONG, WEEKDAYS_SHORT, WEEK_ORDER } from '../lib/format';
+import { disablePush, enablePush, pushStatus, testPush, type PushStatus } from '../lib/restPush';
 import { navigate } from '../lib/router';
 import { playAlarm, unlockAudio } from '../lib/sound';
 import { newExercise } from './ExerciseEditor';
@@ -18,6 +19,8 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [push, setPush] = useState<PushStatus>(pushStatus);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void requestPersistentStorage().then(setPersisted);
@@ -191,8 +194,45 @@ export function SettingsPage() {
           Timer-Ton testen 🔔
         </button>
         <p className="muted small">Ist das iPhone stumm geschaltet, bleibt der Ton aus – das Timer-Ende blinkt dann nur.</p>
+
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={push === 'on'}
+            disabled={push !== 'on' && push !== 'off'}
+            onChange={async (e) => {
+              setPushMsg(null);
+              if (e.target.checked) setPushMsg(await enablePush());
+              else await disablePush();
+              setPush(pushStatus());
+            }}
+          />
+          Benachrichtigung am Pausenende
+        </label>
+        <p className="muted small">{PUSH_HINTS[push]}</p>
+        {push === 'on' && (
+          <button
+            className="btn block"
+            onClick={async () => {
+              const err = await testPush(10);
+              setPushMsg(err ?? 'Test unterwegs – iPhone jetzt sperren, in 10 s kommt die Benachrichtigung.');
+            }}
+          >
+            Test-Benachrichtigung in 10 s 🔒
+          </button>
+        )}
+        {pushMsg && <p className="muted small">{pushMsg}</p>}
         <p className="muted small">Version {__APP_VERSION__}</p>
       </section>
     </div>
   );
 }
+
+const PUSH_HINTS: Record<PushStatus, string> = {
+  on: 'Kommt auch, wenn die App im Hintergrund oder das iPhone gesperrt ist. Deine Musik läuft weiter. Beim Abhaken eines Satzes braucht das iPhone Internet.',
+  off: 'Damit kommt das Pausenende auch, wenn die App im Hintergrund oder das iPhone gesperrt ist. Deine Musik läuft weiter.',
+  denied: 'Benachrichtigungen sind blockiert. Erlauben unter iPhone-Einstellungen → Mitteilungen → Gym.',
+  'needs-install': 'Geht nur in der App vom Home-Bildschirm (iOS 16.4 oder neuer).',
+  unsupported: 'Dieses Gerät unterstützt keine Benachrichtigungen für Web-Apps.',
+  unconfigured: 'Der Push-Server ist noch nicht eingerichtet (siehe README).',
+};

@@ -1,0 +1,20 @@
+// Cloudflare Worker für die Pausen-Benachrichtigung. Deploy: über .github/workflows/deploy.yml
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gym-push",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      { "name": "TIMERS", "class_name": "PushTimer" },
+      { "name": "VAPID", "class_name": "VapidStore" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushTimer", "VapidStore"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://robin250903.github.io,http://localhost:5173,http://localhost:4173",
+    "VAPID_SUBJECT": "https://robin250903.github.io/gym-app/"
+  },
+  "observability": { "enabled": true }
+}

@@ -17,15 +17,40 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Optional: Ohne diesen Secret gibt es keine Push-Benachrichtigung am Pausenende (siehe README)
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            worker/package-lock.json
       - run: npm ci
       - run: npm test
+
+      - name: Push-Server (Cloudflare Worker) deployen
+        id: worker
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: worker
+        shell: bash
+        run: |
+          if [ -n "$ACCOUNT_ID" ]; then export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT_ID"; fi
+          npm ci
+          npx tsc --noEmit
+          npx wrangler deploy | tee deploy.log
+          url=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | head -n 1)
+          if [ -z "$url" ]; then echo "::error::Worker-URL nicht gefunden"; exit 1; fi
+          echo "Push-Server: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
       - run: npm run build
+        env:
+          VITE_PUSH_SERVER: ${{ steps.worker.outputs.url }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

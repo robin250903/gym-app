@@ -38,6 +38,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
         cleanupOutdatedCaches: true,
+        // Push-Benachrichtigung am Pausenende (public/push-sw.js)
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
