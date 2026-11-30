@@ -47,13 +47,48 @@ Updates: Wenn eine neue Version deployt ist, holt sich die App sie beim nächste
 Manchmal braucht es zweimal Öffnen.
 
 Hinweise:
-- **Ton im Hintergrund** (Einstellungen → App, standardmäßig an): Während der Pause läuft eine stille Audiospur,
-  die am Ende piept. So kommt der Ton auch, wenn du in einer anderen App bist oder das iPhone gesperrt ist.
-  Auf dem Sperrbildschirm steht dann „Pause · Übung“. Nachteil: iOS pausiert währenddessen Musik aus anderen
-  Apps. Mit „Hintergrund testen“ kannst du es ausprobieren: tippen, iPhone sperren, nach 10 s piept es.
-- Ist der Hintergrund-Ton aus, kommt der Ton nur bei geöffneter App und nicht stumm geschaltetem iPhone, dafür
-  läuft Musik aus anderen Apps weiter. Das optische Signal (blinkende Leiste) gibt es immer.
+- Der Timer-Ton in der App kommt nur, wenn das iPhone nicht stumm geschaltet ist. Das optische Signal (blinkende Leiste)
+  gibt es immer. Musik aus anderen Apps läuft weiter.
+  Für das Pausenende im Hintergrund siehe [Benachrichtigung am Pausenende](#benachrichtigung-am-pausenende).
 - Der Bildschirm bleibt während eines laufenden Trainings an (Screen Wake Lock, ab iOS 18.4 in Home-Screen-Apps).
+
+## Benachrichtigung am Pausenende
+
+iOS hält Web-Apps im Hintergrund an, darum kann die App am Pausenende nicht selbst piepen, wenn du in einer
+anderen App bist oder das iPhone gesperrt ist. Dafür gibt es eine **Push-Benachrichtigung**: Beim Abhaken eines
+Satzes meldet die App einem kleinen Server „Benachrichtigung in X Sekunden“. Deine Musik läuft dabei weiter.
+
+Der Server ist ein **Cloudflare Worker** (Ordner `worker/`, kostenloser Tarif reicht), deployt unter
+**https://gym-push.gym-push.workers.dev**. Er speichert nur das
+Push-Abo des iPhones und den laufenden Timer, keine Trainingsdaten. Die Schlüssel für Web Push (VAPID) erzeugt er
+beim ersten Aufruf selbst.
+
+### Einrichtung
+
+Der Worker ist bereits deployt, die App kennt seine Adresse (Standardwert in `.github/workflows/deploy.yml`).
+Auf dem iPhone nur noch: App (vom Home-Bildschirm) öffnen → **Einstellungen → App → „Benachrichtigung am
+Pausenende“** einschalten und Mitteilungen erlauben. Mit **„Test-Benachrichtigung in 10 s“** prüfen: tippen,
+iPhone sperren, warten.
+
+### Worker ändern und neu deployen
+
+Nur nötig, wenn sich etwas in `worker/` ändert. Dafür braucht es einen Cloudflare-API-Token: Dashboard →
+**Account API Tokens** → **Create Token** → bei *Permission policies* die Vorlage **„Edit Cloudflare Workers“**.
+
+- **Automatisch:** Token als Repo-Secret `CLOUDFLARE_API_TOKEN` und die Account-ID als `CLOUDFLARE_ACCOUNT_ID`
+  anlegen (**Settings → Secrets and variables → Actions**). Dann deployt der Workflow bei jedem Push auf `main`
+  erst den Worker und baut die App mit dessen Adresse.
+- **Von Hand:** `cd worker && npm install && CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npx wrangler deploy`
+
+Hinweise:
+- Ton und Banner richten sich nach iPhone-Einstellungen → Mitteilungen → Gym. Bei stumm geschaltetem iPhone
+  vibriert es nur, ein Fokus-Modus kann die Benachrichtigung unterdrücken.
+- Beim Abhaken eines Satzes braucht das iPhone kurz Internet. Ohne Internet piept es wie bisher erst, wenn du die
+  App wieder öffnest.
+- Ist die App am Pausenende offen, piept wie bisher die App selbst, die Benachrichtigung wird dann abgesagt.
+
+Lokal testen: `cd worker && npm install && npx wrangler dev` startet den Worker auf `http://localhost:8787`.
+Dann im Hauptordner `VITE_PUSH_SERVER=http://localhost:8787 npm run build && npm run preview`.
 
 ## Backup
 
@@ -74,9 +109,11 @@ src/
   db/          Datenmodell (types.ts), Dexie-DB, Seed-Daten, Schreibzugriffe (repo.ts), Backup, Live-Hooks
   logic/       Reine Logik ohne UI: progression.ts (doppelte Progression), records.ts (1RM, Rekorde),
                history.ts (Verlauf, Statistik), plan.ts (Training anlegen), weights.ts (Gewichtsschritte)
-  lib/         Formatierung, Pausentimer (Timestamp-basiert), Ton (auch im Hintergrund), Wake Lock, Hash-Router
+  lib/         Formatierung, Pausentimer (Timestamp-basiert), Ton, Wake Lock, Hash-Router
   components/  Wiederverwendbare UI-Bausteine (Übungskarte, Timer-Leiste, Zahlenfeld, Diagramm …)
   pages/       Screens: Training, Trainingsansicht, Zusammenfassung, Verlauf, Fortschritt, Einstellungen
+worker/        Push-Server (Cloudflare Worker): Benachrichtigung am Pausenende, Web Push ohne Bibliothek
+public/push-sw.js  Zeigt die Push-Benachrichtigung an (wird in den Service Worker eingebunden)
 ```
 
 ### Progressionslogik (kurz)

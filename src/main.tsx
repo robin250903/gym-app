@@ -1,14 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { installBackgroundAlarm } from './lib/backgroundAlarm';
+import { installRestPush } from './lib/restPush';
 import { requestPersistentStorage } from './db/db';
 import { ensureSeeded } from './db/seed';
 import { installAudioUnlock } from './lib/sound';
 import './styles.css';
 
 installAudioUnlock();
-installBackgroundAlarm();
+installRestPush();
 void requestPersistentStorage();
 
 ensureSeeded()

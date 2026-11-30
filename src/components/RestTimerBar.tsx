@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { backgroundAlarmCovers } from '../lib/backgroundAlarm';
 import { fmtClock } from '../lib/format';
+import { pushCovers } from '../lib/restPush';
 import { remainingSec, restTimer, useRestTimer } from '../lib/restTimer';
 import { playAlarm } from '../lib/sound';
 
@@ -28,8 +28,8 @@ export function RestTimerBar() {
     if (!timer || !finished || timer.alerted) return;
     if (document.visibilityState !== 'visible') return;
     // Ton nur, wenn das Ende nicht schon lange her ist (z. B. App war im Hintergrund)
-    // und die Hintergrund-Audiodatei nicht schon selbst piept.
-    if (now - timer.endAt < 60_000 && !backgroundAlarmCovers(timer.endAt)) playAlarm();
+    // und nicht schon eine Push-Benachrichtigung das Ende gemeldet hat.
+    if (now - timer.endAt < 60_000 && !pushCovers(timer.endAt)) playAlarm();
     restTimer.markAlerted();
   }, [finished, timer, now]);
 
