@@ -58,27 +58,27 @@ iOS hält Web-Apps im Hintergrund an, darum kann die App am Pausenende nicht sel
 anderen App bist oder das iPhone gesperrt ist. Dafür gibt es eine **Push-Benachrichtigung**: Beim Abhaken eines
 Satzes meldet die App einem kleinen Server „Benachrichtigung in X Sekunden“. Deine Musik läuft dabei weiter.
 
-Der Server ist ein **Cloudflare Worker** (Ordner `worker/`, kostenloser Tarif reicht). Er speichert nur das
+Der Server ist ein **Cloudflare Worker** (Ordner `worker/`, kostenloser Tarif reicht), deployt unter
+**https://gym-push.gym-push.workers.dev**. Er speichert nur das
 Push-Abo des iPhones und den laufenden Timer, keine Trainingsdaten. Die Schlüssel für Web Push (VAPID) erzeugt er
 beim ersten Aufruf selbst.
 
-### Einmalig einrichten
+### Einrichtung
 
-1. Kostenloses Konto auf [dash.cloudflare.com](https://dash.cloudflare.com/sign-up) anlegen und einmal
-   **Workers & Pages** öffnen. Falls Cloudflare nach einer `workers.dev`-Subdomain fragt, einen Namen wählen.
-2. **API-Token** erstellen: Profil → **API Tokens** → **Create Token** → Vorlage **„Edit Cloudflare Workers“** →
-   bei *Account Resources* dein Konto wählen → **Create Token** → Token kopieren.
-3. In GitHub im Repo unter **Settings → Secrets and variables → Actions → New repository secret** einen Secret
-   `CLOUDFLARE_API_TOKEN` mit dem Token anlegen. (Nur falls der Token Zugriff auf mehrere Konten hat, zusätzlich
-   `CLOUDFLARE_ACCOUNT_ID`.)
-4. Deploy starten: Push auf `main` oder unter **Actions → Deploy auf GitHub Pages → Run workflow**. Der Workflow
-   deployt erst den Worker und baut dann die App mit dessen Adresse.
-5. Auf dem iPhone die App (vom Home-Bildschirm) öffnen → **Einstellungen → App → „Benachrichtigung am
-   Pausenende“** einschalten und Mitteilungen erlauben. Mit **„Test-Benachrichtigung in 10 s“** prüfen: tippen,
-   iPhone sperren, warten.
+Der Worker ist bereits deployt, die App kennt seine Adresse (Standardwert in `.github/workflows/deploy.yml`).
+Auf dem iPhone nur noch: App (vom Home-Bildschirm) öffnen → **Einstellungen → App → „Benachrichtigung am
+Pausenende“** einschalten und Mitteilungen erlauben. Mit **„Test-Benachrichtigung in 10 s“** prüfen: tippen,
+iPhone sperren, warten.
 
-Ohne den Secret wird der Worker nicht deployt und der Schalter zeigt „nicht eingerichtet“. Alles andere läuft wie
-gewohnt.
+### Worker ändern und neu deployen
+
+Nur nötig, wenn sich etwas in `worker/` ändert. Dafür braucht es einen Cloudflare-API-Token: Dashboard →
+**Account API Tokens** → **Create Token** → bei *Permission policies* die Vorlage **„Edit Cloudflare Workers“**.
+
+- **Automatisch:** Token als Repo-Secret `CLOUDFLARE_API_TOKEN` und die Account-ID als `CLOUDFLARE_ACCOUNT_ID`
+  anlegen (**Settings → Secrets and variables → Actions**). Dann deployt der Workflow bei jedem Push auf `main`
+  erst den Worker und baut die App mit dessen Adresse.
+- **Von Hand:** `cd worker && npm install && CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npx wrangler deploy`
 
 Hinweise:
 - Ton und Banner richten sich nach iPhone-Einstellungen → Mitteilungen → Gym. Bei stumm geschaltetem iPhone

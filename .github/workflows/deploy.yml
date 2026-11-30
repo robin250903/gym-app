@@ -18,7 +18,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      # Optional: Ohne diesen Secret gibt es keine Push-Benachrichtigung am Pausenende (siehe README)
+      # Optional: Nur nötig, um Änderungen am Push-Server (worker/) automatisch zu deployen (siehe README)
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -50,7 +50,8 @@ jobs:
 
       - run: npm run build
         env:
-          VITE_PUSH_SERVER: ${{ steps.worker.outputs.url }}
+          # Adresse aus dem Worker-Deploy, sonst die des bereits deployten Workers
+          VITE_PUSH_SERVER: ${{ steps.worker.outputs.url || 'https://gym-push.gym-push.workers.dev' }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
