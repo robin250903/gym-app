@@ -57,7 +57,56 @@ export function createSession(day: WorkoutDay, exercises: Map<string, Exercise>,
   return { id: uid(), dayId: day.id, dayName: day.name, startedAt: Date.now(), endedAt: null, blocks };
 }
 
-/** Welcher aktive Trainingstag ist heute laut Wochenplan dran? */
-export function todaysDays(days: WorkoutDay[], weekday: number): WorkoutDay[] {
-  return days.filter((d) => d.active && d.weekdays.includes(weekday));
+export interface RotationState {
+  /** Aktive Einheiten in der festgelegten Reihenfolge */
+  active: WorkoutDay[];
+  /** Zuletzt abgeschlossenes Training einer aktiven Einheit */
+  lastSession: Session | null;
+  /** Automatisch ermittelte nächste Einheit */
+  autoNext: WorkoutDay | null;
+  /** Aktuell vorgeschlagene nächste Einheit (inkl. manuellem Override) */
+  next: WorkoutDay | null;
+  /** Übrige aktive Einheiten in der kommenden Reihenfolge */
+  upcoming: WorkoutDay[];
+  /** true, wenn manuell von der automatischen Reihenfolge abgewichen wurde */
+  isOverridden: boolean;
+}
+
+/**
+ * Bestimmt die nächste Trainingseinheit anhand der festgelegten Reihenfolge
+ * und des zuletzt abgeschlossenen aktiven Trainings.
+ */
+export function getNextWorkout(
+  days: WorkoutDay[],
+  sessions: Session[],
+  overrideDayId?: string | null,
+): RotationState {
+  const active = [...days].filter((d) => d.active).sort((a, b) => a.order - b.order);
+  if (active.length === 0) {
+    return { active: [], lastSession: null, autoNext: null, next: null, upcoming: [], isOverridden: false };
+  }
+
+  const activeIds = new Set(active.map((d) => d.id));
+  const finished = sessions
+    .filter((s) => s.endedAt != null && s.dayId != null && activeIds.has(s.dayId))
+    .sort((a, b) => b.startedAt - a.startedAt);
+
+  const lastSession = finished[0] ?? null;
+  const lastIdx = lastSession ? active.findIndex((d) => d.id === lastSession.dayId) : -1;
+  const autoIdx = lastIdx >= 0 ? (lastIdx + 1) % active.length : 0;
+  const autoNext = active[autoIdx];
+
+  const overrideIdx = overrideDayId ? active.findIndex((d) => d.id === overrideDayId) : -1;
+  const nextIdx = overrideIdx >= 0 ? overrideIdx : autoIdx;
+  const next = active[nextIdx];
+  const upcoming = Array.from({ length: active.length - 1 }, (_, k) => active[(nextIdx + 1 + k) % active.length]);
+
+  return {
+    active,
+    lastSession,
+    autoNext,
+    next,
+    upcoming,
+    isOverridden: nextIdx !== autoIdx,
+  };
 }

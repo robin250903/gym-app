@@ -4,7 +4,7 @@ import { db } from '../db/db';
 import { useExerciseMap, useExercises } from '../db/hooks';
 import { deleteDay, saveDay, saveExercise } from '../db/repo';
 import type { Slot, WorkoutDay } from '../db/types';
-import { uid, WEEKDAYS_SHORT, WEEK_ORDER } from '../lib/format';
+import { uid } from '../lib/format';
 import { navigate } from '../lib/router';
 import { newExercise } from './ExerciseEditor';
 
@@ -73,28 +73,9 @@ export function DayEditor({ id }: { id: string }) {
           <input type="text" value={day.name} onChange={(e) => patch({ name: e.target.value })} />
         </label>
 
-        <div className="field">
-          <span className="field-label">Wochentage</span>
-          <div className="chips">
-            {WEEK_ORDER.map((w) => {
-              const on = day.weekdays.includes(w);
-              return (
-                <button
-                  key={w}
-                  className={`chip day ${on ? 'active' : ''}`}
-                  aria-pressed={on}
-                  onClick={() => patch({ weekdays: on ? day.weekdays.filter((x) => x !== w) : [...day.weekdays, w] })}
-                >
-                  {WEEKDAYS_SHORT[w]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         <label className="toggle">
           <input type="checkbox" checked={day.active} onChange={(e) => patch({ active: e.target.checked })} />
-          <span>{day.active ? 'Aktiv' : 'Pausiert – wird nie als „heute dran“ vorgeschlagen'}</span>
+          <span>{day.active ? 'Aktiv (Teil der Reihenfolge)' : 'Pausiert – wird in der Reihenfolge übersprungen'}</span>
         </label>
       </section>
 

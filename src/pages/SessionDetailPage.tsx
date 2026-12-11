@@ -73,10 +73,34 @@ export function SessionDetailPage({ id }: { id: string }) {
         }
       />
 
+      {editing ? (
+        <section className="card form">
+          <label className="field">
+            <span className="field-label">Notiz zum Training</span>
+            <textarea
+              rows={2}
+              value={session.note ?? ''}
+              placeholder="Notiz …"
+              onChange={(e) => update((s) => ({ ...s, note: e.target.value }))}
+            />
+          </label>
+        </section>
+      ) : (
+        session.note?.trim() && (
+          <section className="card">
+            <div className="notes">{session.note.trim()}</div>
+          </section>
+        )
+      )}
+
       {session.blocks.map((b) => {
         const ex = exercises.get(b.exerciseId);
         const prior = exerciseHistory(sessions, b.exerciseId, session.id, session.startedAt).flatMap((h) => h.sets);
-        const recs = detectRecords(prior, b.sets.map((s) => (s.done && s.reps != null ? { weight: s.weight, reps: s.reps } : null)));
+        const recs = detectRecords(
+          prior,
+          b.sets.map((s) => (s.done && !s.warmup && s.reps != null ? { weight: s.weight, reps: s.reps } : null)),
+        );
+        let workNum = 0;
         return (
           <section key={b.id} className="block-card">
             <div className="block-titles">
@@ -109,11 +133,14 @@ export function SessionDetailPage({ id }: { id: string }) {
                     </button>
                   </div>
                 ) : (
-                  <div key={s.id} className="set-line">
-                    <span className="set-idx">{recs[i]?.length ? '🏆' : i + 1}</span>
+                  <div key={s.id} className={`set-line ${s.warmup ? 'muted' : ''}`}>
+                    <span className={`set-idx ${s.warmup ? 'warmup-tag' : ''}`}>
+                      {s.warmup ? 'W' : recs[i]?.length ? '🏆' : ++workNum}
+                    </span>
                     <span>
                       {fmtWeight(s.weight, ex?.weightMode)} × {s.reps ?? '?'}
                     </span>
+                    {!s.warmup && s.rir != null && <span className="badge">RIR {s.rir === 4 ? '4+' : s.rir}</span>}
                   </div>
                 ),
               )}

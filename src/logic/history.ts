@@ -4,10 +4,10 @@ import { epley1RM } from './records';
 
 export const isFinished = (s: Session): boolean => s.endedAt != null;
 
-/** Erledigte Sätze mit Wiederholungen → LoggedSet */
+/** Erledigte Arbeitssätze (ohne Aufwärmsätze) mit Wiederholungen → LoggedSet */
 export function doneSets(sets: SetEntry[]): LoggedSet[] {
   return sets
-    .filter((s) => s.done && s.reps != null)
+    .filter((s) => s.done && !s.warmup && s.reps != null)
     .map((s) => ({ weight: s.weight, reps: s.reps as number }));
 }
 
@@ -103,4 +103,85 @@ export function personalRecords(history: ExerciseSessionEntry[]): PersonalRecord
     .map(([weight, v]) => ({ weight, ...v }))
     .sort((a, b) => b.weight - a.weight);
   return pr;
+}
+
+export interface ActivityDay {
+  key: string;
+  count: number;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+export interface WeeklyActivity {
+  thisWeek: number;
+  thisWeekSets: number;
+  avgPerWeek: number;
+  totalSessions: number;
+  /** Tage der letzten `weeks` Kalenderwochen (Mo–So), chronologisch */
+  days: ActivityDay[];
+}
+
+function dayKey(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function startOfIsoWeek(d: Date): Date {
+  const res = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const offset = (res.getDay() + 6) % 7; // Mo = 0, So = 6
+  res.setDate(res.getDate() - offset);
+  return res;
+}
+
+/** Trainingsfrequenz & Aktivitätsraster der letzten Wochen. */
+export function weeklyActivity(sessions: Session[], now = Date.now(), weeks = 8): WeeklyActivity {
+  const finished = sessions.filter(isFinished);
+  const today = new Date(now);
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const todayKey = dayKey(todayStart);
+
+  const currentMonday = startOfIsoWeek(todayStart);
+  const gridStart = new Date(currentMonday);
+  gridStart.setDate(gridStart.getDate() - (weeks - 1) * 7);
+
+  const counts = new Map<string, number>();
+  let thisWeek = 0;
+  let thisWeekSets = 0;
+  let last4Weeks = 0;
+  const fourWeeksAgo = new Date(currentMonday);
+  fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 3 * 7);
+
+  for (const s of finished) {
+    const d = new Date(s.startedAt);
+    const k = dayKey(d);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+    if (d >= currentMonday) {
+      thisWeek += 1;
+      thisWeekSets += s.blocks.reduce((sum, b) => sum + doneSets(b.sets).length, 0);
+    }
+    if (d >= fourWeeksAgo) {
+      last4Weeks += 1;
+    }
+  }
+
+  const days: ActivityDay[] = [];
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = new Date(gridStart);
+    d.setDate(gridStart.getDate() + i);
+    const key = dayKey(d);
+    days.push({
+      key,
+      count: counts.get(key) ?? 0,
+      isToday: key === todayKey,
+      isFuture: d > todayStart,
+    });
+  }
+
+  return {
+    thisWeek,
+    thisWeekSets,
+    avgPerWeek: Math.round((last4Weeks / 4) * 10) / 10,
+    totalSessions: finished.length,
+    days,
+  };
 }

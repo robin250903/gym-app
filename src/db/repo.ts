@@ -15,7 +15,10 @@ export async function finishSession(s: Session): Promise<Session> {
       .map((b) => ({ ...b, sets: b.sets.filter((x) => x.done) }))
       .filter((b) => b.sets.length > 0),
   };
-  await db.sessions.put(finished);
+  await db.transaction('rw', db.sessions, db.meta, async () => {
+    await db.sessions.put(finished);
+    await db.meta.delete('nextDayId');
+  });
   return finished;
 }
 
@@ -45,3 +48,6 @@ export async function getRestDayNotes(): Promise<RestDayNotes> {
 }
 
 export const setRestDayNotes = (notes: RestDayNotes) => db.meta.put({ key: 'restDayNotes', value: notes });
+
+export const setNextDayId = (dayId: string | null) =>
+  dayId ? db.meta.put({ key: 'nextDayId', value: dayId }) : db.meta.delete('nextDayId');

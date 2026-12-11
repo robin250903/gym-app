@@ -7,7 +7,18 @@
  */
 import type { WeightMode } from '../db/types';
 import { fmtWeight } from '../lib/format';
-import { nextWeight, sameWeight } from './weights';
+import { deloadWeight, nextWeight, sameWeight } from './weights';
+
+/** Ab wie vielen Tagen Pause ein Deload-Hinweis erscheint. */
+export const LONG_BREAK_DAYS = 14;
+
+export function daysSince(timestamp: number, now = Date.now()): number {
+  return Math.max(0, Math.floor((now - timestamp) / 86_400_000));
+}
+
+export function deloadTargets(sets: TargetSet[], repMin: number, mode: WeightMode): TargetSet[] {
+  return sets.map((s) => ({ weight: deloadWeight(s.weight, mode), reps: repMin }));
+}
 
 export interface LoggedSet {
   weight: number | null;

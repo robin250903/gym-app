@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Header } from '../components/Header';
-import { useDays, useExerciseMap, useRestDayNotes, useSessions } from '../db/hooks';
-import { saveSession } from '../db/repo';
+import { useDays, useExerciseMap, useNextDayId, useRestDayNotes, useSessions } from '../db/hooks';
+import { saveSession, setNextDayId } from '../db/repo';
 import type { WorkoutDay } from '../db/types';
-import { fmtDate, fmtDuration, WEEKDAYS_LONG, WEEKDAYS_SHORT, WEEK_ORDER } from '../lib/format';
+import { fmtDate, fmtDuration, WEEKDAYS_LONG } from '../lib/format';
 import { navigate } from '../lib/router';
-import { createSession, todaysDays } from '../logic/plan';
+import { createSession, getNextWorkout } from '../logic/plan';
 import { unlockAudio } from '../lib/sound';
 
 export function TrainingHome() {
@@ -13,16 +13,15 @@ export function TrainingHome() {
   const sessions = useSessions();
   const exercises = useExerciseMap();
   const notes = useRestDayNotes();
+  const nextDayId = useNextDayId();
   const [showPaused, setShowPaused] = useState(false);
 
-  if (!days || !sessions || !exercises || !notes) return <div className="page" />;
+  if (!days || !sessions || !exercises || !notes || nextDayId === undefined) return <div className="page" />;
 
   const weekday = new Date().getDay();
+  const todayNote = notes[String(weekday)]?.trim() ?? '';
   const running = sessions.find((s) => s.endedAt == null);
-  const today = todaysDays(days, weekday);
-  const others = days
-    .filter((d) => d.active && !today.includes(d))
-    .sort((a, b) => nextOccurrence(a, weekday) - nextOccurrence(b, weekday));
+  const rotation = getNextWorkout(days, sessions, nextDayId);
   const paused = days.filter((d) => !d.active);
   const lastByDay = (dayId: string) => sessions.find((s) => s.dayId === dayId && s.endedAt != null);
 
@@ -34,13 +33,24 @@ export function TrainingHome() {
     navigate(`training/${session.id}`);
   };
 
+  const skipToNext = () => {
+    const candidate = rotation.upcoming[0];
+    if (!candidate) return;
+    void setNextDayId(candidate.id === rotation.autoNext?.id ? null : candidate.id);
+  };
+
+  const stepLabel = (d: WorkoutDay) => {
+    const idx = rotation.active.findIndex((a) => a.id === d.id);
+    return idx >= 0 ? `${idx + 1} / ${rotation.active.length}` : 'pausiert';
+  };
+
   const card = (d: WorkoutDay, highlight = false) => {
     const last = lastByDay(d.id);
     return (
       <button key={d.id} className={`day-card ${highlight ? 'today' : ''} ${d.active ? '' : 'paused'}`} onClick={() => start(d)}>
         <div className="day-card-top">
           <span className="day-name">{d.name}</span>
-          <span className="day-weekdays">{d.weekdays.length ? sortWeekdays(d.weekdays).map((w) => WEEKDAYS_SHORT[w]).join(' · ') : '–'}</span>
+          <span className="day-weekdays">{stepLabel(d)}</span>
         </div>
         <div className="day-card-meta">
           {d.slots.length} Übungen
@@ -51,6 +61,12 @@ export function TrainingHome() {
       </button>
     );
   };
+
+  const rotationHint = rotation.isOverridden
+    ? `Manuell gewählt · regulär wäre „${rotation.autoNext?.name}“`
+    : rotation.lastSession
+      ? `Zuletzt: ${rotation.lastSession.dayName} (${fmtDate(rotation.lastSession.startedAt)})`
+      : 'Start deiner Reihenfolge';
 
   return (
     <div className="page">
@@ -66,19 +82,36 @@ export function TrainingHome() {
         </button>
       )}
 
-      {today.length > 0 ? (
+      {todayNote && <div className="day-note">Heute: {todayNote}</div>}
+
+      {rotation.next ? (
         <section>
-          <h2 className="section-title">Heute dran</h2>
-          {today.map((d) => card(d, true))}
+          <div className="section-head">
+            <h2 className="section-title">Als Nächstes dran</h2>
+            <div className="section-actions">
+              {rotation.isOverridden && (
+                <button className="text-btn" onClick={() => void setNextDayId(null)}>
+                  Zurücksetzen
+                </button>
+              )}
+              {rotation.upcoming.length > 0 && (
+                <button className="text-btn accent" onClick={skipToNext}>
+                  Überspringen ↻
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="rotation-hint">{rotationHint}</p>
+          {card(rotation.next, true)}
         </section>
       ) : (
-        <div className="rest-day">Heute {notes[String(weekday)]?.trim() || 'kein Training geplant'}</div>
+        days.length > 0 && <div className="rest-day">Alle Einheiten sind pausiert</div>
       )}
 
-      {others.length > 0 && (
+      {rotation.upcoming.length > 0 && (
         <section>
-          <h2 className="section-title">{today.length ? 'Andere Tage' : 'Trotzdem trainieren'}</h2>
-          {others.map((d) => card(d))}
+          <h2 className="section-title">Danach in der Reihenfolge</h2>
+          {rotation.upcoming.map((d) => card(d))}
         </section>
       )}
 
@@ -91,17 +124,7 @@ export function TrainingHome() {
         </section>
       )}
 
-      {days.length === 0 && <p className="muted center">Noch keine Trainingstage. Lege sie in den Einstellungen an.</p>}
+      {days.length === 0 && <p className="muted center">Noch keine Trainingseinheiten. Lege sie in den Einstellungen an.</p>}
     </div>
   );
-}
-
-function sortWeekdays(w: number[]) {
-  return [...w].sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b));
-}
-
-/** Tage bis zum nächsten geplanten Termin (für die Sortierung) */
-function nextOccurrence(d: WorkoutDay, today: number): number {
-  if (!d.weekdays.length) return 99;
-  return Math.min(...d.weekdays.map((w) => (w - today + 7) % 7 || 7));
 }

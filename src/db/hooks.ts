@@ -20,3 +20,6 @@ export const useSessions = () => useLiveQuery(() => db.sessions.orderBy('started
 
 export const useRestDayNotes = () =>
   useLiveQuery(async () => ((await db.meta.get('restDayNotes'))?.value as RestDayNotes | undefined) ?? SEED_REST_DAY_NOTES);
+
+export const useNextDayId = () =>
+  useLiveQuery(async () => ((await db.meta.get('nextDayId'))?.value as string | undefined) ?? null);

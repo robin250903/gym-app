@@ -5,7 +5,7 @@ import { importBackup, parseBackup, shareOrDownloadBackup } from '../db/backup';
 import { useDays, useExercises, useRestDayNotes, useSessions } from '../db/hooks';
 import { saveDay, saveExercise, setRestDayNotes } from '../db/repo';
 import type { WorkoutDay } from '../db/types';
-import { uid, WEEKDAYS_LONG, WEEKDAYS_SHORT, WEEK_ORDER } from '../lib/format';
+import { uid, WEEKDAYS_LONG, WEEK_ORDER } from '../lib/format';
 import { disablePush, enablePush, pushStatus, testPush, type PushStatus } from '../lib/restPush';
 import { navigate } from '../lib/router';
 import { playAlarm, unlockAudio } from '../lib/sound';
@@ -80,6 +80,7 @@ export function SettingsPage() {
     }
   };
 
+  const activeOrder = new Map(days.filter((d) => d.active).map((d, idx) => [d.id, idx + 1]));
   const finished = sessions.filter((s) => s.endedAt != null).length;
 
   return (
@@ -87,19 +88,18 @@ export function SettingsPage() {
       <Header title="Einstellungen" />
 
       <section className="card">
-        <h2 className="section-title">Trainingstage</h2>
+        <h2 className="section-title">Trainings-Reihenfolge</h2>
+        <p className="muted small">
+          Die Reihenfolge legt fest, welche Einheit nach deinem letzten Training als Nächstes vorgeschlagen wird.
+        </p>
         {days.map((d, i) => (
           <div key={d.id} className="row-item">
             <button className="row-main" onClick={() => navigate(`einstellungen/tag/${d.id}`)}>
               <span className="row-title">
-                {d.name} {!d.active && <span className="badge">pausiert</span>}
+                {activeOrder.has(d.id) && <span className="order-num">{activeOrder.get(d.id)}.</span>} {d.name}{' '}
+                {!d.active && <span className="badge">pausiert</span>}
               </span>
-              <span className="muted">
-                {d.weekdays.length
-                  ? WEEK_ORDER.filter((w) => d.weekdays.includes(w)).map((w) => WEEKDAYS_SHORT[w]).join(', ')
-                  : 'kein Wochentag'}{' '}
-                · {d.slots.length} Übungen
-              </span>
+              <span className="muted">{d.slots.length} Übungen</span>
             </button>
             <button className="btn-icon" disabled={i === 0} onClick={() => move(d, -1)} aria-label="Nach oben">
               ↑
@@ -110,7 +110,7 @@ export function SettingsPage() {
           </div>
         ))}
         <button className="btn ghost block" onClick={addDay}>
-          + Trainingstag
+          + Trainingseinheit
         </button>
       </section>
 
@@ -131,8 +131,8 @@ export function SettingsPage() {
       </section>
 
       <section className="card">
-        <h2 className="section-title">Hinweis an Tagen ohne Training</h2>
-        <p className="muted small">Wird angezeigt, wenn heute kein aktiver Trainingstag geplant ist.</p>
+        <h2 className="section-title">Tageshinweise (optional)</h2>
+        <p className="muted small">Wird an diesem Wochentag oben als kurzer Hinweis angezeigt (z. B. Fußball).</p>
         {WEEK_ORDER.map((w) => (
           <label key={w} className="field inline">
             <span className="field-label">{WEEKDAYS_LONG[w]}</span>

@@ -50,3 +50,24 @@ export function stepDown(w: number | null, mode: WeightMode): number {
 
 export const sameWeight = (a: number | null, b: number | null): boolean =>
   a == null || b == null ? a === b : Math.abs(a - b) < EPS;
+
+/** Reduziert ein Gewicht für einen Deload (Standard −10 %) passend zum Gewichtsmodus. */
+export function deloadWeight(w: number | null, mode: WeightMode, ratio = 0.9): number | null {
+  if (w == null || w <= 0) return w;
+  const target = w * ratio;
+  let reduced: number;
+  switch (mode.kind) {
+    case 'schritt':
+    case 'koerpergewicht':
+      reduced = mode.step > 0 ? Math.max(0, roundW(Math.round(target / mode.step) * mode.step)) : roundW(target);
+      break;
+    case 'liste': {
+      const list = sortedList(mode);
+      const fit = list.filter((x) => x <= target + EPS);
+      reduced = fit.length ? fit[fit.length - 1] : (list[0] ?? 0);
+      break;
+    }
+  }
+  if (sameWeight(reduced, w)) return prevWeight(w, mode) ?? reduced;
+  return reduced;
+}

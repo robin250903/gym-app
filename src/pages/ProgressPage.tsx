@@ -4,7 +4,7 @@ import { LineChart } from '../components/LineChart';
 import { useExercises, useSessions } from '../db/hooks';
 import { fmtDate, fmtInt, fmtNum, fmtWeight } from '../lib/format';
 import { navigate } from '../lib/router';
-import { exerciseHistory, personalRecords, progressPoints } from '../logic/history';
+import { exerciseHistory, personalRecords, progressPoints, weeklyActivity } from '../logic/history';
 
 export function ProgressPage({ exerciseId }: { exerciseId?: string }) {
   const exercises = useExercises();
@@ -18,7 +18,9 @@ export function ProgressPage({ exerciseId }: { exerciseId?: string }) {
       .sort((a, b) => b.hist[0].session.startedAt - a.hist[0].session.startedAt);
   }, [exercises, sessions]);
 
-  if (!exercises || !sessions) return <div className="page" />;
+  const activity = useMemo(() => (sessions ? weeklyActivity(sessions) : null), [sessions]);
+
+  if (!exercises || !sessions || !activity) return <div className="page" />;
 
   const selectedId = exerciseId ?? withData[0]?.e.id;
   const selected = exercises.find((e) => e.id === selectedId);
@@ -31,6 +33,41 @@ export function ProgressPage({ exerciseId }: { exerciseId?: string }) {
   return (
     <div className="page">
       <Header title="Fortschritt" />
+
+      <section className="card">
+        <h2 className="section-title">Trainingsfrequenz</h2>
+        <div className="freq-grid">
+          <div className="freq-stat">
+            <div className="freq-value accent">{activity.thisWeek}</div>
+            <div className="freq-label">Diese Woche</div>
+            <div className="freq-sub">{activity.thisWeekSets} Sätze</div>
+          </div>
+          <div className="freq-stat">
+            <div className="freq-value">{fmtNum(activity.avgPerWeek)}</div>
+            <div className="freq-label">Ø / Woche</div>
+            <div className="freq-sub">letzte 4 Wo.</div>
+          </div>
+          <div className="freq-stat">
+            <div className="freq-value">{activity.totalSessions}</div>
+            <div className="freq-label">Gesamt</div>
+            <div className="freq-sub">Trainings</div>
+          </div>
+        </div>
+        <div className="activity-head">
+          {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => (
+            <span key={w}>{w}</span>
+          ))}
+        </div>
+        <div className="activity-grid" aria-label="Trainings der letzten 8 Wochen">
+          {activity.days.map((d) => (
+            <div
+              key={d.key}
+              title={`${d.key}: ${d.count} ${d.count === 1 ? 'Training' : 'Trainings'}`}
+              className={`activity-cell ${d.count > 0 ? 'active' : ''} ${d.isToday ? 'today' : ''} ${d.isFuture ? 'future' : ''}`}
+            />
+          ))}
+        </div>
+      </section>
 
       <label className="field">
         <span className="field-label">Übung</span>

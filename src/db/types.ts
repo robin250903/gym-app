@@ -52,7 +52,9 @@ export interface SetEntry {
   weight: number | null;
   reps: number | null;
   done: boolean;
-  /** Für später (RIR pro Satz) */
+  /** Aufwärmsatz – fließt nicht in Progression, Volumen und Rekorde ein */
+  warmup?: boolean;
+  /** Wiederholungen im Tank (Reps in Reserve, z. B. 0–4) */
   rir?: number | null;
 }
 
@@ -75,6 +77,8 @@ export interface Session {
   startedAt: number;
   /** null = Training läuft noch */
   endedAt: number | null;
+  /** Optionale Notiz zum Training (z. B. Schlaf, Fußball, Gelenke) */
+  note?: string;
   blocks: SessionBlock[];
 }
 

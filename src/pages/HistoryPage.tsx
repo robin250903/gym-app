@@ -14,7 +14,7 @@ export function HistoryPage() {
       <Header title="Verlauf" subtitle={`${finished.length} Trainings`} />
       {finished.length === 0 && <p className="muted center">Noch keine abgeschlossenen Trainings.</p>}
       {finished.map((s) => {
-        const sets = s.blocks.reduce((n, b) => n + b.sets.length, 0);
+        const sets = s.blocks.reduce((n, b) => n + b.sets.filter((x) => !x.warmup).length, 0);
         return (
           <button key={s.id} className="list-item" onClick={() => navigate(`verlauf/${s.id}`)}>
             <div className="list-main">
@@ -22,6 +22,7 @@ export function HistoryPage() {
               <div className="list-sub">
                 {fmtDate(s.startedAt)} · {fmtTime(s.startedAt)} · {fmtDuration((s.endedAt ?? s.startedAt) - s.startedAt)}
               </div>
+              {s.note?.trim() && <div className="list-note">{s.note.trim()}</div>}
             </div>
             <div className="list-side">
               <div>{sets} Sätze</div>

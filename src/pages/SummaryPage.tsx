@@ -64,6 +64,13 @@ export function SummaryPage({ id }: { id: string }) {
         </div>
       </div>
 
+      {session.note?.trim() && (
+        <section className="card">
+          <h2 className="section-title">Notiz</h2>
+          <div className="notes">{session.note.trim()}</div>
+        </section>
+      )}
+
       {allRecords.length > 0 && (
         <section className="card">
           <h2 className="section-title">Neue Rekorde</h2>

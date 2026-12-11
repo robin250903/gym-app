@@ -3,8 +3,8 @@ import { BlockCard } from '../components/BlockCard';
 import { Header } from '../components/Header';
 import { RestTimerBar } from '../components/RestTimerBar';
 import { db } from '../db/db';
-import { useDays, useExerciseMap, useSessions } from '../db/hooks';
-import { deleteSession, finishSession, saveSession } from '../db/repo';
+import { useDays, useExerciseMap, useExercises, useSessions } from '../db/hooks';
+import { deleteSession, finishSession, saveExercise, saveSession } from '../db/repo';
 import type { Exercise, Session, SessionBlock } from '../db/types';
 import { fmtDuration } from '../lib/format';
 import { restTimer } from '../lib/restTimer';
@@ -12,10 +12,14 @@ import { navigate } from '../lib/router';
 import { useWakeLock } from '../lib/useWakeLock';
 import { exerciseHistory } from '../logic/history';
 import { buildBlock } from '../logic/plan';
+import { newExercise } from './ExerciseEditor';
+
+const NEW_EXERCISE = '__neu__';
 
 export function WorkoutPage({ id }: { id: string }) {
   const sessions = useSessions();
   const exercises = useExerciseMap();
+  const exerciseList = useExercises();
   const days = useDays();
   // Lokaler Zustand ist die Quelle der Wahrheit; jede Änderung wird sofort gespeichert.
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -66,7 +70,7 @@ export function WorkoutPage({ id }: { id: string }) {
     if (session && session.endedAt != null) navigate(`verlauf/${session.id}`, true);
   }, [session]);
 
-  if (session === undefined || !sessions || !exercises || !days) return <div className="page" />;
+  if (session === undefined || !sessions || !exercises || !exerciseList || !days) return <div className="page" />;
   if (session === null) {
     return (
       <div className="page">
@@ -78,8 +82,9 @@ export function WorkoutPage({ id }: { id: string }) {
   if (session.endedAt != null) return null; // Weiterleitung siehe useEffect
 
   const day = days.find((d) => d.id === session.dayId);
-  const openSets = session.blocks.reduce((n, b) => n + b.sets.filter((s) => !s.done).length, 0);
-  const doneSets = session.blocks.reduce((n, b) => n + b.sets.filter((s) => s.done).length, 0);
+  const openSets = session.blocks.reduce((n, b) => n + b.sets.filter((s) => !s.done && !s.warmup).length, 0);
+  const doneSets = session.blocks.reduce((n, b) => n + b.sets.filter((s) => s.done && !s.warmup).length, 0);
+  const anyDoneSets = session.blocks.reduce((n, b) => n + b.sets.filter((s) => s.done).length, 0);
 
   const switchVariant = (block: SessionBlock, exerciseId: string) => {
     const ex = exercises.get(exerciseId);
@@ -90,10 +95,43 @@ export function WorkoutPage({ id }: { id: string }) {
     updateBlock(block.id, () => ({ ...fresh, id: block.id, slotId: block.slotId, category: block.category }));
   };
 
+  const moveBlock = (idx: number, dir: -1 | 1) => {
+    const j = idx + dir;
+    if (j < 0 || j >= session.blocks.length) return;
+    update((s) => {
+      const blocks = [...s.blocks];
+      [blocks[idx], blocks[j]] = [blocks[j], blocks[idx]];
+      return { ...s, blocks };
+    });
+  };
+
+  const removeBlock = (block: SessionBlock) => {
+    const hasDone = block.sets.some((s) => s.done);
+    if (hasDone && !confirm(`„${block.exerciseName}“ inkl. erledigter Sätze aus diesem Training entfernen?`)) return;
+    if (!hasDone && !confirm(`„${block.exerciseName}“ aus diesem Training entfernen?`)) return;
+    update((s) => ({ ...s, blocks: s.blocks.filter((b) => b.id !== block.id) }));
+  };
+
+  const addSpontaneousExercise = async (value: string) => {
+    if (!value) return;
+    let ex: Exercise | undefined;
+    if (value === NEW_EXERCISE) {
+      const name = prompt('Name der neuen Übung?')?.trim();
+      if (!name) return;
+      ex = newExercise(name);
+      await saveExercise(ex);
+    } else {
+      ex = exercises.get(value);
+    }
+    if (!ex) return;
+    const block = buildBlock(null, ex, sessions, session.id, 3);
+    update((s) => ({ ...s, blocks: [...s.blocks, { ...block, category: 'Zusatzübung' }] }));
+  };
+
   const onSetDone = (ex: Exercise) => restTimer.start(ex.restSec, ex.name);
 
   const finish = async () => {
-    if (doneSets === 0) {
+    if (anyDoneSets === 0) {
       if (confirm('Noch kein Satz erledigt. Training verwerfen?')) await discard(true);
       return;
     }
@@ -127,7 +165,7 @@ export function WorkoutPage({ id }: { id: string }) {
         }
       />
 
-      {session.blocks.map((b) => {
+      {session.blocks.map((b, idx) => {
         const slot = day?.slots.find((s) => s.id === b.slotId);
         const variants = (slot?.variantIds ?? [b.exerciseId]).map((v) => exercises.get(v)).filter((e): e is Exercise => !!e);
         return (
@@ -140,9 +178,38 @@ export function WorkoutPage({ id }: { id: string }) {
             onUpdate={(fn) => updateBlock(b.id, fn)}
             onSwitchVariant={(exId) => switchVariant(b, exId)}
             onSetDone={onSetDone}
+            onMove={(dir) => moveBlock(idx, dir)}
+            canMoveUp={idx > 0}
+            canMoveDown={idx < session.blocks.length - 1}
+            onRemoveBlock={b.slotId == null ? () => removeBlock(b) : undefined}
           />
         );
       })}
+
+      <section className="card form">
+        <label className="field">
+          <span className="field-label">Übung spontan hinzufügen</span>
+          <select value="" onChange={(e) => void addSpontaneousExercise(e.target.value)}>
+            <option value="">+ Übung auswählen …</option>
+            <option value={NEW_EXERCISE}>Neue Übung anlegen …</option>
+            {exerciseList.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="field">
+          <span className="field-label">Notiz zum Training</span>
+          <textarea
+            rows={2}
+            value={session.note ?? ''}
+            placeholder="z. B. schwere Beine vom Fußball, wenig Schlaf, Schulter zwickt …"
+            onChange={(e) => update((s) => ({ ...s, note: e.target.value }))}
+          />
+        </label>
+      </section>
 
       <div className="workout-footer">
         <button className="btn accent block" onClick={finish}>
